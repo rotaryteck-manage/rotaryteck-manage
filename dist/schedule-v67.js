@@ -24,8 +24,9 @@ scheduleDayRecord56=function(day,section='jobs',materialId='',materialSource='al
   title='工作紀錄';const known=(scheduleData56.people||[]).map(p=>p.name),names=[...new Set([...known,...jobs.flatMap(scheduleAssignees56)])].filter(n=>jobs.some(e=>scheduleAssignees56(e).includes(n)));
   const sorted=[...jobs].sort((a,b)=>(a.sort_index||0)-(b.sort_index||0)||String(a.created_at).localeCompare(String(b.created_at))||a.id.localeCompare(b.id));
 body='<div class="schedule-daily-list67">'+
- (jobs.length?'<div class="schedule-record-toolbar69">'+
-  (scheduleCan56('daily')?'<button type="button" data-edit-daily-day="'+day+'">編輯當日排程</button>':'')+
+ (jobs.length||reports.length&&canDo('schedule.daily.deleteDay')?'<div class="schedule-record-toolbar69">'+
+  (canDo('schedule.daily.deleteDay')?'<button type="button" class="danger-button" data-delete-day180>刪除</button>':'')+
+  (jobs.length&&scheduleCan56('daily')?'<button type="button" data-edit-daily-day="'+day+'">編輯當日排程</button>':'')+
  '</div>':'')+
  (names.map((name,index)=>{
    const personJobs=sorted.filter(e=>scheduleAssignees56(e).includes(name));
@@ -72,6 +73,12 @@ body='<div class="schedule-daily-list67">'+
  modal(title+' · '+day,'<div class="schedule-records schedule-records67">'+body+'</div>',null);
  $('#schedule-add-report')?.addEventListener('click',()=>scheduleReportDialog56(day));
  document.querySelectorAll('#modal [data-schedule-delete-entry]').forEach(b=>b.onclick=()=>scheduleDeleteEntries70([b.dataset.scheduleDeleteEntry]));
+ $('#modal [data-delete-day180]')?.addEventListener('click',async()=>{
+  const payload={kind:'delete_day',day,jobs:jobs.map(e=>[e.id,e.revision]),reports:reports.map(r=>[r.id,r.updated_at,Number(r.photo_count)||0])};
+  if(!await confirmAction('確定刪除 '+day+' 的整日工作紀錄？排程 '+jobs.length+' 項、工作回報 '+reports.length+' 筆及照片 '+payload.reports.reduce((n,r)=>n+r[2],0)+' 張都會刪除。',{confirmText:'確認刪除'}))return;
+  $('#modal').close();
+  try{await scheduleSend56(payload,'DELETE');toast(day+' 工作紀錄已刪除');}catch(e){toast('刪除未確認完成：'+(e.message||'請重新整理後再試'))}finally{if(location.hash==='#schedule'&&scheduleTab56==='daily')scheduleRender56()}
+ });
  document.querySelectorAll('#modal [data-edit-daily-day]').forEach(b=>b.onclick=()=>scheduleEntryDialog56(jobs[0]));
  document.querySelectorAll('#modal [data-edit-material]').forEach(b=>b.onclick=()=>scheduleMaterialDialog61(materials.find(e=>e.id===b.dataset.editMaterial)));
  document.querySelectorAll('#modal [data-schedule-delete-report]').forEach(b=>b.onclick=async()=>{if(!await confirmAction('確定刪除這筆工作回報？'))return;try{await scheduleSend56({kind:'report',id:b.dataset.scheduleDeleteReport},'DELETE');$('#modal').close();scheduleRender56()}catch(e){toast(e.message)}});

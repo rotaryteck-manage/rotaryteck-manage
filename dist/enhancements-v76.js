@@ -36,6 +36,7 @@ const permissionNotes76={
 'schedule.weekly.delete':'刪除每週工作安排，既有工作回報保留。',
 'schedule.daily.create':'在指定日期新增工作，可讓同一人安排多項工作。',
 'schedule.daily.edit':'編輯當天已安排的工作內容與人員。',
+'schedule.daily.deleteDay':'刪除當天全部排程、工作回報及照片；保留請假與料件紀錄。',
 'schedule.daily.delete':'刪除當日工作安排，既有工作回報保留。',
 'schedule.copy':'將上週工作複製到選定週，系統會防止同週重複複製。',
 'schedule.reset':'清除選定週的安排與備註，保留工作回報及其他週安排。',
@@ -74,7 +75,7 @@ const permissionNotes76={
 'plating.restore':'復原保留期內已刪除的電鍍專案。',
 'wire.restore':'復原保留期內已刪除的線材專案。'
 };
-const supervisorRecommended76=new Set(['warehouse.historyEdit','warehouse.purge','cases.deleteProject','warehouse.deleteProject','plating.deleteProject','wire.deleteProject','warehouse.stockAdjust','warehouse.preparedAdjust','schedule.reset','schedule.dedupe','schedule.material.author','schedule.report.editAll','schedule.report.deleteAll','schedule.text.delete','wire.editAll','admin.settings','admin.employees','admin.permissions','admin.export','admin.import','admin.auditDelete','admin.photoPurge','records.export']);
+const supervisorRecommended76=new Set(['schedule.daily.deleteDay','warehouse.historyEdit','warehouse.purge','cases.deleteProject','warehouse.deleteProject','plating.deleteProject','wire.deleteProject','warehouse.stockAdjust','warehouse.preparedAdjust','schedule.reset','schedule.dedupe','schedule.material.author','schedule.report.editAll','schedule.report.deleteAll','schedule.text.delete','wire.editAll','admin.settings','admin.employees','admin.permissions','admin.export','admin.import','admin.auditDelete','admin.photoPurge','records.export']);
 function permissionCategory76(key){
  if(key==='schedule.report'||key.startsWith('schedule.report.'))return '工作回報';
  if(key.startsWith('schedule.leave.'))return '請假';

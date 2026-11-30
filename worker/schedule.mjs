@@ -67,6 +67,7 @@ async function scheduleApiCore71(request,env,employee){
   if(!request.headers.get('content-type')?.includes('application/json'))return scheduleJSON({error:'格式不正確'},415);
   const input=await request.json();if(JSON.stringify(input).length>300000)return scheduleJSON({error:'資料過大'},413);
   const now=new Date().toISOString(),kind=input.kind;
+  if(kind==='delete_day')return deleteDay180(request,env,employee,input);
   if(kind==='palette')return schedulePalette73(request,env,employee,input);
   if(kind==='dedupe_week')return scheduleDedupe73(request,env,employee,input);
   if(kind==='leave')return scheduleLeave72(request,env,employee,input);
@@ -652,7 +653,7 @@ async function scheduleExtra71(request,env,employee,input){
 async function scheduleAudited71(request,env,employee,handler){
  if(request.method==='GET')return handler(request,env,employee);
  let input={};try{const copy=request.clone();if(request.headers.get('content-type')?.includes('application/json'))input=await copy.json();else{const f=await copy.formData();for(const key of ['id','day','title','category','quantity','projectName','authorId','body','entryId'])input[key]=String(f.get(key)||'');input.kind='daily'}}catch{return handler(request,env,employee)}
- if(['copy_daily','copy_week','reset_week','text_delete','options','leave','palette','dedupe_week'].includes(input.kind))return handler(request,env,employee);
+ if(['delete_day','copy_daily','copy_week','reset_week','text_delete','options','leave','palette','dedupe_week'].includes(input.kind))return handler(request,env,employee);
  await scheduleTables71(env);
  const ids=[input.id,...(input.entries||[]).map(e=>e.id),...(input.deletions||[]).map(e=>e.id)].filter(Boolean),before=[];
  for(const id of ids){const old=await env.DB.prepare('SELECT * FROM schedule_entries WHERE id=?').bind(id).first();if(old)before.push(old)}
@@ -778,4 +779,30 @@ async function schedulePalette73(request,env,employee,input=null){
  if((row?.revision||0)!==input.revision)return scheduleJSON({error:'共用色票已更新，請重新開啟設定'},409);
  const colors=JSON.stringify(input.colors.map(x=>x.toLowerCase())),r=row?await env.DB.prepare('UPDATE schedule_palette73 SET colors=?,revision=revision+1 WHERE id=1 AND revision=?').bind(colors,input.revision).run():await env.DB.prepare('INSERT OR IGNORE INTO schedule_palette73 VALUES(1,?,1)').bind(colors).run();
  if(!r.meta?.changes)return scheduleJSON({error:'共用色票已更新，請重新開啟設定'},409);return scheduleJSON({saved:true,colors:JSON.parse(colors),revision:input.revision+1});
+}
+
+async function deleteDay180(request,env,employee,input){
+ const reply=(body,status)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
+ if(request.method!=='DELETE')return reply({error:'請使用刪除操作'},405);
+ if(!['schedule.view','schedule.daily.deleteDay'].every(p=>employee.permissions?.includes(p)))return reply({error:'沒有整日刪除權限'},403);
+ const {day,jobs,reports}=input;
+ const validRows=(rows,n)=>Array.isArray(rows)&&rows.every(r=>Array.isArray(r)&&r.length===n&&typeof r[0]==='string')&&new Set(rows.map(r=>r[0])).size===rows.length;
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||!validRows(jobs,2)||!validRows(reports,3)||!jobs.length&&!reports.length)return reply({error:'日期或確認內容無效'},400);
+ const db=env.DB,guard=crypto.randomUUID(),photoKeys="SELECT photo_key FROM schedule_reports WHERE day=? UNION SELECT p.photo_key FROM schedule_report_photos p JOIN schedule_reports r ON r.id=p.report_id WHERE r.day=?";
+ const jobRows="SELECT id,revision FROM schedule_entries WHERE kind='daily' AND day=? AND end_day=?";
+ const reportRows="SELECT id,updated_at,(CASE WHEN COALESCE(photo_key,'')='' THEN 0 ELSE 1 END)+(SELECT COUNT(*) FROM schedule_report_photos p WHERE p.report_id=r.id) FROM schedule_reports r WHERE day=?";
+ const expected=(n)=>'SELECT '+Array.from({length:n},(_,i)=>"json_extract(value,'$["+i+"]')").join(',')+' FROM json_each(?)';
+ const unchanged=(q,n)=>'NOT EXISTS('+q+' EXCEPT '+expected(n)+') AND NOT EXISTS('+expected(n)+' EXCEPT '+q+')';
+ const j=JSON.stringify(jobs),r=JSON.stringify(reports),now=new Date().toISOString(),log=crypto.randomUUID(),detail='整日刪除｜排程 '+jobs.length+' 項、工作回報 '+reports.length+' 筆、照片 '+reports.reduce((a,b)=>a+Number(b[2]),0)+' 張';
+ try{await db.batch([
+  db.prepare('INSERT INTO schedule_guard73 VALUES(?,('+unchanged(jobRows,2)+') AND ('+unchanged(reportRows,3)+'))').bind(guard,day,day,j,j,day,day,day,r,r,day),
+  db.prepare("INSERT OR IGNORE INTO retention_photo_jobs(job) SELECT json_object('key',photo_key) FROM ("+photoKeys+") WHERE COALESCE(photo_key,'')<>''").bind(day,day),
+  db.prepare('DELETE FROM schedule_report_photos WHERE report_id IN (SELECT id FROM schedule_reports WHERE day=?)').bind(day),
+  db.prepare('DELETE FROM schedule_reports WHERE day=?').bind(day),
+  db.prepare("DELETE FROM schedule_entries WHERE kind='daily' AND day=? AND end_day=?").bind(day,day),
+  db.prepare('INSERT INTO schedule_text71 VALUES(?,?,?,?,?,?)').bind(log,'daily',day,employee.name,detail,now),
+  ...(env.audit117?.({id:crypto.randomUUID(),time:now,actor:employee.name,action:'整日刪除',category:'daily',location:'工作排程 > 每日排程',target:day,detail},log)||[]),
+  db.prepare('DELETE FROM schedule_guard73 WHERE id=?').bind(guard)
+ ]);}catch(e){if(/CHECK constraint|schedule_guard73.*valid/i.test(String(e)))return reply({error:'當天資料已變更，請重新開啟工作紀錄再確認。'},409);throw e}
+ return reply({deleted:true},200);
 }
