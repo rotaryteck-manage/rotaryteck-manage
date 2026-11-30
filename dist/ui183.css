@@ -46,7 +46,7 @@ html.ui183-warehouseTidy #warehouse-dialog #upload-receipts.auto-upload183{displ
  html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(3)::before{content:'籃數 '}
 
  /* 1：零件收／領料改卡片 */
- html.ui183-partCards body #receipt-form .table-wrap{overflow:visible!important;border:0!important;background:transparent!important}
+ html.ui183-partCards body #receipt-form .table-wrap{max-height:none!important;height:auto!important;overflow:visible!important;border:0!important;background:transparent!important}
  html.ui183-partCards body #receipt-form table.editable-bom{display:block!important;width:100%!important;min-width:0!important;border:0!important}
  html.ui183-partCards body #receipt-form table.editable-bom thead{display:none!important}
  html.ui183-partCards body #receipt-form table.editable-bom tbody{display:grid!important;gap:10px}
