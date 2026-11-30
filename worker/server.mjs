@@ -1244,7 +1244,11 @@ async function notificationState115(env,now=Date.now(),context={}){
  if(context.rulesOnly125){const row=await env.DB.prepare('SELECT body FROM state_records WHERE record_key=?').bind(recordKey('root','notificationVersion102')).first();if(row?.body)records[recordKey('root','notificationVersion102')]=JSON.parse(row.body)}
  if(!kinds.length)return joinRecords(records);
  const projection125=context.ruleId125?"CASE json_extract(record_key,'$[0]') WHEN 'wireTypes' THEN json_object('id',json_extract(body,'$.id'),'name',json_extract(body,'$.name')) WHEN 'wireReels' THEN json_object('id',json_extract(body,'$.id'),'wireId',json_extract(body,'$.wireId'),'status',json_extract(body,'$.status'),'restock',json_extract(body,'$.restock')) WHEN 'platingProjects' THEN json_object('id',json_extract(body,'$.id'),'name',json_extract(body,'$.name'),'archived',json_extract(body,'$.archived'),'shipments',json((SELECT json_group_array(json_object('id',json_extract(value,'$.id'),'number',json_extract(value,'$.number'),'sent',json_extract(value,'$.sent'),'returned',json_extract(value,'$.returned'),'note',json_extract(value,'$.note'))) FROM json_each(json_extract(body,'$.shipments')) WHERE json_extract(value,'$.sent')<>'' AND COALESCE(json_extract(value,'$.returned'),'')=''))) ELSE body END":"body";
- const result=await env.DB.prepare("SELECT record_key,"+projection125+" AS body FROM state_records WHERE body IS NOT NULL AND (json_extract(record_key,'$[0]') IN (SELECT value FROM json_each(?)) OR (json_extract(record_key,'$[0]')='order' AND json_extract(record_key,'$[1]') IN (SELECT value FROM json_each(?))))").bind(JSON.stringify(kinds),JSON.stringify(kinds)).all();
+ // Each collection occupies a contiguous range of the existing record_key index.
+ const parts=kinds.map(()=>'SELECT record_key,'+projection125+' AS body FROM state_records WHERE body IS NOT NULL AND record_key>=? AND record_key<?');
+ parts.push('SELECT record_key,body FROM state_records WHERE body IS NOT NULL AND record_key IN (SELECT value FROM json_each(?))');
+ const bounds=kinds.flatMap(k=>['["'+k+'",','["'+k+'"-']);
+ const result=await env.DB.prepare(parts.join(' UNION ALL ')).bind(...bounds,JSON.stringify(kinds.map(k=>recordKey('order',k)))).all();
  for(const row of result.results||[])records[row.record_key]=JSON.parse(row.body);
  return joinRecords(records);
 }

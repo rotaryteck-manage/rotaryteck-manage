@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {database} from './helpers/d1.mjs';
+import {migrations85} from './helpers/migrations85.mjs';
+import {notificationLogRows121} from '../worker/notifications121.mjs';
+test('notification page uses an ordered index and keeps original dates through backfill, retries and cleanup',async()=>{
+ const {db,DB}=database();migrations85(db);
+ const write=(sql,...args)=>db.prepare(sql).run(...args);
+ const add=(id,source,dev,date,type='work')=>write("INSERT INTO notification_deliveries(id,employee_id,subscription_id,notification_type,title,message,dedupe_key,created_at) VALUES(?,1,?,?,'t','m',?,?)",id,dev,type,source+':'+dev,date);
+ add('d1','same','dev','2026-03');add('d2','same','other','2026-04');add('d3','next','dev','2026-02');add('test','hidden','a','2026-09','test');
+ db.exec('DELETE FROM log_heads181');db.exec(fs.readFileSync('drizzle/0048_notification_reads181.sql','utf8'));
+ const rows=async()=> (await notificationLogRows121({DB},10,0)).results.map(r=>[r.id,r.notification_created_at]);
+ assert.deepEqual(await rows(),[['d1','2026-03'],['d2','2026-03'],['d3','2026-02']]);
+ write("INSERT INTO notification_device_scopes121(source_key,employee_id,device_ids,created_at) VALUES('same',1,'[]','2026-01')");assert.equal((await rows())[0][0],'d3');
+ write("INSERT INTO notification_inbox88(id,employee_id,title,message,source_key,created_at) VALUES('i',1,'t','m','same','2026-05')");assert.equal((await rows())[0][1],'2026-05');
+ db.exec("UPDATE notification_deliveries SET status='sent' WHERE id='d1'; DELETE FROM notification_inbox88;DELETE FROM notification_device_scopes121;DELETE FROM notification_deliveries WHERE id='d1'");assert.equal((await rows())[0][1],'2026-04');
+ db.exec("DELETE FROM notification_deliveries WHERE id='d2'");assert.deepEqual(await rows(),[['d3','2026-02']]);
+ let plan;await notificationLogRows121({DB:{prepare:q=>({bind:(...args)=>({all:()=>plan=db.prepare('EXPLAIN QUERY PLAN '+q).all(...args).map(x=>x.detail).join('\n')})})}},100,0);
+ assert.match(plan,/log_page181/);assert.match(plan,/SEARCH d USING INDEX log_delivery181/);
+});

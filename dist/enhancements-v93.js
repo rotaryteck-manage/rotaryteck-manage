@@ -13,9 +13,9 @@ function notificationDeepLink93(){
 addEventListener('hashchange',()=>setTimeout(notificationDeepLink93));addEventListener('load',()=>setTimeout(notificationDeepLink93));
 
 const notificationLogsBefore93=notificationLogs85;
-notificationLogs85=async function(){
- await notificationLogsBefore93();const box=$('#notification-log-list81');if(!box)return;
- try{const response=await apiFetch('/api/notification-logs'),data=await response.json();if(!response.ok)return;const audit=box.querySelector('.notification-test-audit92');if(!audit)return;
+notificationLogs85=async function(page=1){
+ const data=await notificationLogsBefore93(page);const box=$('#notification-log-list81');if(!box)return;
+ try{if(!data)return;const audit=box.querySelector('.notification-test-audit92');if(!audit)return;
   audit.innerHTML='<summary>測試通知紀錄（'+data.testAudits.length+'）</summary>'+data.testAudits.map(item=>'<details class="notification-test-item93"><summary><strong>'+esc(item.title)+'</strong><small>'+esc(receiptTime(item.created_at))+' · '+esc(item.actor_name)+' → '+esc(item.target_employee)+' · 成功 '+item.sent_count+'/'+item.device_count+' 台</small></summary><p>'+esc(item.message)+'</p><div class="notification-device-results92">'+(item.results||[]).map(device=>'<div class="admin-row"><div><strong>'+esc(device.employeeName||'')+' '+esc(device.deviceLabel||'未命名裝置')+'</strong><small>'+(device.ok?'成功':device.deferred?'因額度延後':'失敗')+'</small>'+(device.error?'<small class="error">'+esc(device.error)+'</small>':'')+'</div></div>').join('')+'</div></details>').join('');
  }catch{}
 };
