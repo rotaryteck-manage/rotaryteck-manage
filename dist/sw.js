@@ -9,6 +9,10 @@ async function syncPersonalBadge112(){
   else if(!count&&self.navigator.clearAppBadge)await self.navigator.clearAppBadge();
  }catch{}
 }
+// 18.2v: tell open pages to refresh their unread count right after a push arrives.
+async function notifyInboxChanged182(){
+ try{for(const client of await clients.matchAll({type:'window',includeUncontrolled:true}))client.postMessage({type:'inbox-changed182'});}catch{}
+}
 self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil(clients.claim()));
 async function pushReceipt126(receipt,stage,error=''){
@@ -41,7 +45,7 @@ self.addEventListener('push',event=>{
  };
 
  const display=self.registration.showNotification(title,options).then(()=>pushReceipt126(data.receipt126,'shown')).catch(error=>pushReceipt126(data.receipt126,'error',error.name+': '+error.message));
- event.waitUntil(Promise.allSettled([display,pushReceipt126(data.receipt126,'received'),syncPersonalBadge112()]));
+ event.waitUntil(Promise.allSettled([display,pushReceipt126(data.receipt126,'received'),syncPersonalBadge112(),notifyInboxChanged182()]));
 });
 
 self.addEventListener('notificationclick',event=>{
