@@ -29,6 +29,7 @@ names.push('enhancements-v113.js','enhancements-v113.css');
 names.push('meetings117.js','meetings117.css','enhancements-v124.js','enhancements-v124.css');
 names.push('material-history149.js','material-history149.css','schedule-download151.js','schedule-download151.css');
 names.push('pcb171.js','pcb171.css','pcb-access177.js');
+names.push('ui183.js','ui183.css');
 const types={webmanifest:'application/manifest+json; charset=utf-8',html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml'};
 const assets=Object.fromEntries(names.map(n=>['/'+n,{body:fs.readFileSync('dist/'+n,'utf8'),type:types[n.split('.').pop()]}]));
 assets['/index.html'].body=assets['/index.html'].body.replace('schedule-v60.js?v=71','schedule-v60.js?v=103').replace('schedule-v67.js?v=79','schedule-v67.js?v=180').replace('enhancements-v76.js?v=76','enhancements-v76.js?v=180').replace('schedule.css?v=71','schedule.css?v=166').replace('mobile-v78.js?v=80','mobile-v78.js?v=103').replace('uploads.js?v=67','uploads.js?v=902').replace('cloud.js?v=29','cloud.js?v=143').replace('enhancements-v71.js?v=71','enhancements-v71.js?v=145').replace('enhancements-v73.js?v=73','enhancements-v73.js?v=103').replace(
@@ -94,6 +95,7 @@ assets['/index.html'].body=assets['/index.html'].body.replace('schedule-v60.js?v
  '<script src="schedule-download151.js?v=182" defer></script>'+
  '<link rel="stylesheet" href="schedule-download151.css?v=153">'+
  '<script src="pcb171.js?v=177" defer></script><link rel="stylesheet" href="pcb171.css?v=177"><script src="pcb-access177.js?v=177" defer></script>'+
+ '<script src="ui183.js" defer></script><link rel="stylesheet" href="ui183.css">'+
  '</head>'
 );
 // 18.2v: every local script/stylesheet in index.html carries a content hash, so a
