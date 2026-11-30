@@ -28,7 +28,9 @@ async function refreshPersonalBadge112(){
  badgeBusy112=true;const owner=currentUser?.id;
  try{const data=await notificationInboxLoad88();const button=$('#notification-enable82');if(button&&owner===currentUser?.id)notificationBadge88(button,data.unread);}catch{}finally{badgeBusy112=false;}
 }
-setInterval(refreshPersonalBadge112,60000);
+// 18.2v: five-minute fallback; focus, visibility and push messages still refresh immediately.
+setInterval(refreshPersonalBadge112,300000);
+if(navigator.serviceWorker?.addEventListener)navigator.serviceWorker.addEventListener('message',event=>{if(event.data?.type==='inbox-changed182')void refreshPersonalBadge112();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshPersonalBadge112();});
 window.addEventListener('focus',()=>void refreshPersonalBadge112());
 window.addEventListener('storage',event=>{if(event.key===AUTH_STORAGE){void personalBadge112(0);void refreshPersonalBadge112();}});

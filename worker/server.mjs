@@ -103,7 +103,8 @@ async function employeeFor(request,env){
  let row=await env.DB.prepare('SELECT id,account_user_id,email,name,role,status,last_login_at FROM employees WHERE account_user_id=? OR lower(email)=? LIMIT 1').bind(who.id,who.email).first();
  if(!row){const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM employees').first();if(Number(count?.total)===0){const now=new Date().toISOString(),email=who.email||who.id+'@account.local';await env.DB.prepare("INSERT INTO employees (account_user_id,email,name,role,status,created_at,updated_at,last_login_at) VALUES (?,?,?,'supervisor','active',?,?,?)").bind(who.id,email,who.name||'主管',now,now,now).run();row=await env.DB.prepare('SELECT id,account_user_id,email,name,role,status,last_login_at FROM employees WHERE account_user_id=?').bind(who.id).first();}}
  if(row&&row.account_user_id!==who.id){await env.DB.prepare('UPDATE employees SET account_user_id=?,last_login_at=? WHERE id=?').bind(who.id,new Date().toISOString(),row.id).run();row.account_user_id=who.id;}
- else if(row)await env.DB.prepare('UPDATE employees SET last_login_at=? WHERE id=?').bind(new Date().toISOString(),row.id).run();
+ // 18.2v: record activity at most hourly instead of writing on every API call.
+ else if(row&&!(Date.parse(row.last_login_at||'')>Date.now()-3600000))await env.DB.prepare('UPDATE employees SET last_login_at=? WHERE id=?').bind(new Date().toISOString(),row.id).run();
  return row?.status==='active'?await employeePermissions(env,row):null;
 }
 async function legacyCompanyRow(env){
@@ -905,11 +906,12 @@ export async function notificationResolveApi945(request,env){
 export async function notificationInboxApi88(request,env){
  const employee=await employeeFor(request,env);if(!employee)return json({error:'請先登入'},401);
  if(request.method==='GET'){
-  await cleanupNotificationInbox89(env);
+  // 18.2v: the hourly cron purges old rows; reads only hide rows past the same 7-day limit.
+  const visibleAfter=new Date(Date.now()-7*86400000).toISOString();
   const opening=new URL(request.url).searchParams.get('opening')==='1';
   const snapshot=opening?await env.DB.prepare('SELECT COALESCE(MAX(rowid),0) AS last FROM notification_inbox88 WHERE employee_id=?').bind(employee.id).first():null;
-  const rows=await env.DB.prepare('SELECT rowid AS position,id,category,title,message,target_url,created_at,read_at FROM notification_inbox88 WHERE employee_id=? ORDER BY created_at DESC,id DESC LIMIT 100').bind(employee.id).all();
-  const unread=await env.DB.prepare("SELECT COUNT(*) AS n FROM notification_inbox88 WHERE employee_id=? AND read_at=''").bind(employee.id).first();
+  const rows=await env.DB.prepare('SELECT rowid AS position,id,category,title,message,target_url,created_at,read_at FROM notification_inbox88 WHERE employee_id=? AND created_at>? ORDER BY created_at DESC,id DESC LIMIT 100').bind(employee.id,visibleAfter).all();
+  const unread=await env.DB.prepare("SELECT COUNT(*) AS n FROM notification_inbox88 WHERE employee_id=? AND read_at='' AND created_at>?").bind(employee.id,visibleAfter).first();
   return json({items:(rows.results||[]).map(x=>({id:x.id,category:x.category,title:x.title,message:x.message,targetUrl:x.target_url,createdAt:x.created_at,readAt:x.read_at,...(opening?{inOpening:x.position<=Number(snapshot?.last)}:{})})),unread:Number(unread?.n)||0,...(opening?{through:Number(snapshot?.last)||0}:{})});
  }
  if(request.method!=='PATCH')return json({error:'不支援的操作'},405);
@@ -922,7 +924,7 @@ export async function notificationInboxApi88(request,env){
    result=await env.DB.prepare("UPDATE notification_inbox88 SET read_at=? WHERE employee_id=? AND read_at='' AND rowid<=?").bind(now,employee.id,input.through).run();
   }
   else{check(typeof input.id==='string'&&input.id.length<=100,'通知編號不正確');result=await env.DB.prepare("UPDATE notification_inbox88 SET read_at=? WHERE id=? AND employee_id=? AND read_at=''").bind(now,input.id,employee.id).run();}
-  const unread=await env.DB.prepare("SELECT COUNT(*) AS n FROM notification_inbox88 WHERE employee_id=? AND read_at=''").bind(employee.id).first();return json({saved:true,changed:Number(result.meta?.changes)||0,unread:Number(unread?.n)||0});
+  const unread=await env.DB.prepare("SELECT COUNT(*) AS n FROM notification_inbox88 WHERE employee_id=? AND read_at='' AND created_at>?").bind(employee.id,new Date(Date.now()-7*86400000).toISOString()).first();return json({saved:true,changed:Number(result.meta?.changes)||0,unread:Number(unread?.n)||0});
  }catch(error){return json({error:error.message||'通知已讀狀態儲存失敗'},400);}
 }
 export async function cleanupNotificationInbox89(env,now=Date.now()){
@@ -1370,10 +1372,14 @@ export async function scheduleMaterialUploadWithNotification88(request,env,emplo
  if(response.ok){const data=await response.clone().json();if(data.created&&data.item){const task=notificationCall125(env,'material',{id:data.item.id}).catch(error=>console.error('料件通知已保留待辦',error.message));if(ctx?.waitUntil)ctx.waitUntil(task);else await task}}
  return response;
 }
+// 18.2v: save receipts only guard network retries of the same save; 30 days is far beyond any retry.
+export async function cleanupStateCommits182(env,now=Date.now()){
+ await env.DB.prepare('DELETE FROM state_commits WHERE created_at<?').bind(new Date(Number(now)-30*86400000).toISOString()).run();
+}
 export function runScheduledEvent116(event,env,ctx){
  const now=event.scheduledTime||Date.now(),runtime={...env,NOTIFICATION_RUNTIME116:true};
  const task=event.cron==='1 * * * *'
-  ?Promise.allSettled([cleanupDeleted(env),qcCleanup124(env),cleanupNotificationInbox89(env,now),cleanupNotificationHistory921(env,now),notificationCleanup125(env,now)]).then(results=>{results.forEach((result,index)=>{if(result.status==='rejected')console.error('獨立清理失敗',index,result.reason?.message||String(result.reason))})})
+  ?Promise.allSettled([cleanupDeleted(env),qcCleanup124(env),cleanupNotificationInbox89(env,now),cleanupNotificationHistory921(env,now),notificationCleanup125(env,now),cleanupStateCommits182(env,now)]).then(results=>{results.forEach((result,index)=>{if(result.status==='rejected')console.error('獨立清理失敗',index,result.reason?.message||String(result.reason))})})
   :notificationCall125(runtime,'start',{now}).catch(error=>{console.error('通知排程啟動失敗',error?.message||String(error));throw error});
  ctx.waitUntil(task);return task;
 }
