@@ -1,0 +1,70 @@
+/* 18.3v 介面調整：每段只在 ui183.js 對應開關為 true 時生效。 */
+
+/* 7：⋯ 更多 下拉選單（電腦與手機） */
+.more183{position:relative;display:inline-block}
+.more183>summary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 14px;border:1px solid var(--ui-border,#c8d8c8);border-radius:8px;background:#fff;color:var(--ui-primary,#244f3c);font-weight:600;cursor:pointer;list-style:none;white-space:nowrap}
+.more183>summary::-webkit-details-marker{display:none}
+.more183[open]>summary{background:#eef4ea}
+.more183-panel{position:absolute;z-index:60;top:calc(100% + 6px);right:0;display:grid;gap:4px;min-width:190px;padding:6px;background:#fff;border:1px solid var(--ui-border,#c8d8c8);border-radius:8px;box-shadow:0 10px 28px #213e2e2b}
+body .more183-panel button{width:100%!important;max-width:none!important;min-height:40px!important;margin:0!important;justify-content:flex-start!important;text-align:left!important;white-space:nowrap}
+
+/* 8：庫房專案「更多操作」改成下拉選單 */
+html.ui183-warehouseTidy #warehouse-dialog .warehouse-more{position:relative;display:inline-block;margin-left:auto}
+html.ui183-warehouseTidy #warehouse-dialog .warehouse-more>summary{display:inline-flex;align-items:center;min-height:38px;padding:6px 12px;border:1px solid var(--ui-border,#c8d8c8);border-radius:8px;background:#fff;cursor:pointer;font-weight:600;color:var(--ui-primary,#244f3c);list-style:none;white-space:nowrap}
+html.ui183-warehouseTidy #warehouse-dialog .warehouse-more>summary::-webkit-details-marker{display:none}
+html.ui183-warehouseTidy #warehouse-dialog .warehouse-more>summary::before{content:'⋯ '}
+html.ui183-warehouseTidy #warehouse-dialog .warehouse-more[open]>summary{background:#eef4ea}
+html.ui183-warehouseTidy #warehouse-dialog #upload-receipts.auto-upload183{display:none!important}
+
+/* 手機 */
+@media(max-width:700px){
+ /* 2：頂端列不超出螢幕 */
+ html.ui183-headerFit body .header-account904 .brand{flex:1 1 auto!important;min-width:0!important;max-width:none!important;overflow:hidden}
+ html.ui183-headerFit body .header-account904 .header-actions{flex:0 0 auto!important;max-width:none!important;min-width:0!important}
+
+ /* 4：上方分頁一行、可左右滑 */
+ html.ui183-navOneRow body .demo:has(.management-nav){flex-wrap:nowrap!important}
+ html.ui183-navOneRow body .management-nav{flex:1 1 auto!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-behavior:smooth;padding-bottom:2px}
+ html.ui183-navOneRow body .management-nav::-webkit-scrollbar{display:none}
+ html.ui183-navOneRow body .management-nav button{flex:0 0 auto!important;max-width:none!important;white-space:nowrap!important;overflow-wrap:normal!important}
+ html.ui183-navOneRow body .demo:has(.management-nav) .management-brand{display:none}
+
+ /* 3：庫房專案清單改卡片 */
+ html.ui183-warehouseCards body .warehouse-compact .column-head{display:none!important}
+ html.ui183-warehouseCards body .warehouse-compact #projects,html.ui183-warehouseCards body .warehouse-compact #projects .project{min-width:0!important;width:auto!important;max-width:100%!important}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row{min-width:0!important;max-width:100%!important;box-sizing:border-box}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row{display:flex!important;flex-wrap:wrap!important;align-items:baseline;gap:4px 12px!important;width:100%!important;min-height:0!important;height:auto!important;padding:12px 14px!important;text-align:left!important;white-space:normal!important}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span{display:inline!important;width:auto!important;min-width:0!important;max-width:none!important;overflow:visible!important;white-space:nowrap;font-size:14px}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>.project-name{flex:1 0 100%!important;order:0;white-space:normal;font-size:16px}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(4){order:1;font-weight:700}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(4)::before{content:'收齊 ';font-weight:400;color:var(--ui-muted,#66756b)}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(5){order:2}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(6){order:3}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(6)::before{content:'庫存 ';color:var(--ui-muted,#66756b)}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(2),html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(3){order:4;font-size:12px;color:var(--ui-muted,#66756b)}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(2)::before{content:'建立 '}
+ html.ui183-warehouseCards body .warehouse-compact #projects .project-row>span:nth-child(3)::before{content:'籃數 '}
+
+ /* 1：零件收／領料改卡片 */
+ html.ui183-partCards body #receipt-form .table-wrap{overflow:visible!important;border:0!important;background:transparent!important}
+ html.ui183-partCards body #receipt-form table.editable-bom{display:block!important;width:100%!important;min-width:0!important;border:0!important}
+ html.ui183-partCards body #receipt-form table.editable-bom thead{display:none!important}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody{display:grid!important;gap:10px}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody tr:not([hidden]){display:grid!important;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px 6px;padding:10px 12px;border:1px solid var(--ui-border,#c8d8c8);border-radius:10px;background:#fff}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody tr.part-changed{border-color:#d8a34a;background:#fffaf0}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td{display:block!important;width:auto!important;min-width:0!important;max-width:none!important;padding:0!important;border:0!important;background:transparent!important;text-align:left!important;font-size:15px}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td::before{content:attr(data-label183);display:block;margin-bottom:2px;font-size:11px;line-height:1.2;color:var(--ui-muted,#66756b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(1){grid-column:1 / -1;font-weight:700;font-size:16px}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(2){grid-column:1 / -1}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(1)::before,html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(2)::before{display:none}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(n+3):nth-child(-n+7){grid-column:span 2}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(8),html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(9){grid-column:span 5;padding-top:4px!important}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(8)::before,html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(9)::before{font-size:13px;font-weight:700;color:var(--ui-primary,#244f3c)}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(8) input,html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(9) input{width:100%!important;min-height:46px!important;font-size:18px!important;text-align:center}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(10){grid-column:1 / -1}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(10):not(:has(button:not([hidden]))){display:none!important}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(10)::before{display:none}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td:nth-child(n+11){grid-column:span 5;font-size:13px}
+ html.ui183-partCards body #receipt-form table.editable-bom tbody td input{width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box}
+ html.ui183-partCards body #receipt-form .receipt-controls{position:sticky;bottom:0;z-index:5;background:#f3f7f1;box-shadow:0 -6px 16px #2945321a}
+}
