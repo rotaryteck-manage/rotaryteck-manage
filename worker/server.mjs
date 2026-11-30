@@ -1332,7 +1332,7 @@ async function wireCutNotice137(env,batches,now){
  const people=await env.DB.prepare("SELECT e.id,e.role FROM employees e LEFT JOIN notification_people n ON n.employee_id=e.id WHERE e.status='active' AND COALESCE(n.enabled,1)=1").all(),selected=new Set(rule.recipientIds.map(String)),rows=[];
  for(const [id,cuts]of batches){const cut=cuts[0],values={案名:cut.projectName,登記人員:cut.actor,明細筆數:cuts.length};
   const fill=s=>String(s).replace(/\{(案名|登記人員|明細筆數)\}/g,(_,k)=>values[k]);
-  for(const p of people.results)if(rule.recipientMode==='selected'?selected.has(String(p.id)):['supervisor','warehouse'].includes(p.role)){
+  for(const p of people.results)if(rule.recipientMode==='all'||(rule.recipientMode==='selected'?selected.has(String(p.id)):['supervisor','warehouse'].includes(p.role))){
    const sourceKey='wire-cut:'+id+':'+p.id,options={ruleId:rule.id,notificationType:'wire-cut',category:rule.category||'裁線紀錄',title:fill(rule.title).slice(0,100),message:fill(rule.message).slice(0,500),targetUrl:'/?notificationWireCut='+encodeURIComponent(id)+'#wire',sourceKey,dedupeKey:sourceKey};rows.push({key:sourceKey,employeeId:p.id,inboxId:crypto.randomUUID(),options});
   }
  }
@@ -1356,7 +1356,7 @@ async function materialNotification88(env,employee,form){
   const rules=configured;if(!rules.length)return;
   const category=String(form.get('category')||''),projectName=String(form.get('projectName')||'').trim(),title=String(form.get('title')||'').trim(),id=String(form.get('id')||''),day=String(form.get('day')||'');
   const active=await env.DB.prepare("SELECT e.id,e.name,e.role,COALESCE(n.enabled,1) AS enabled FROM employees e LEFT JOIN notification_people n ON n.employee_id=e.id WHERE e.status='active'").all();
-  for(const rule of rules){const chosen=new Set((rule.recipientIds||[]).map(String)),targets=(active.results||[]).filter(p=>p.enabled!==0&&(rule.recipientMode==='selected'?chosen.has(String(p.id)):['supervisor','warehouse'].includes(p.role))&&(!(rule.excludeActor!==false)||Number(p.id)!==Number(employee.id)));
+  for(const rule of rules){const chosen=new Set((rule.recipientIds||[]).map(String)),targets=(active.results||[]).filter(p=>p.enabled!==0&&(rule.recipientMode==='all'||(rule.recipientMode==='selected'?chosen.has(String(p.id)):['supervisor','warehouse'].includes(p.role)))&&(!(rule.excludeActor!==false)||Number(p.id)!==Number(employee.id)));
    for(const person of targets){const replace=value=>String(value||'').replaceAll('{人員}',person.name).replaceAll('{數量}','1').replaceAll('{日期}',day).replaceAll('{通知名稱}',rule.name||'').replaceAll('{類型}',category).replaceAll('{案件名稱}',projectName).replaceAll('{料件名稱}',title).replaceAll('{登記人}',employee.name);await notificationDispatch88(env,person.id,{ruleId:rule.id,notificationType:'material',category:rule.category||'料件紀錄',title:replace(rule.title||'{類型}紀錄通知'),message:replace(rule.message||'{登記人}新增了 {案件名稱}的{類型}紀錄。'),targetUrl:'/?notificationDay='+encodeURIComponent(day)+'&notificationSection=materials&notificationMaterial='+encodeURIComponent(id)+'#schedule',sourceKey:'material:'+rule.id+':'+id+':'+person.id});}
   }
  }catch(error){console.error('料件即時通知失敗',error?.message||String(error));}

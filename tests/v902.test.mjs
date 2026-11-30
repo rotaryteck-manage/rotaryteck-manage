@@ -37,7 +37,7 @@ test('v90.2 holiday and closure administration shows immediate delivery and sour
  const status=fs.readFileSync(new URL('../dist/enhancements-v901.js',import.meta.url),'utf8');
  const server=fs.readFileSync(new URL('../worker/server.mjs',import.meta.url),'utf8');
  assert.match(ui,/官方公告後立即發送/);
- assert.match(ui,/existing\.recipientMode!=='selected'/);
+ assert.match(ui,/value="all"/);assert.match(ui,/if\(type==='leave'\)\{auto.checked=true;selected.checked=false\}/);
  assert.match(status,/政府國定假日資料狀態/);
  assert.match(server,/holiday:government-calendar/);
  assert.match(server,/status='ready'/);
