@@ -1130,7 +1130,7 @@ async function runHolidayRules90(env,rules,now,budget=null,suppressed=new Map())
 async function cleanupStaleClosure901(env,clock=Date.now()){const day=new Date(clock).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});await env.DB.prepare("DELETE FROM notification_inbox88 WHERE category='停班提醒' AND target_url LIKE '/?notificationDay=%' AND substr(target_url,19,10)<?").bind(day).run();await env.DB.prepare("UPDATE notification_source_state90 SET status='unknown',source_id='',effective_date='',detail=json_set(CASE WHEN json_valid(detail) THEN detail ELSE '{}' END,'$.stale',1),changed_at='' WHERE effective_date<>'' AND effective_date<?").bind(day).run()}
 async function runClosureRules90(env,rules,clock=Date.now(),budget=null,suppressed=new Map(),context=null){
  const day=new Date(clock).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});
- await env.DB.prepare("DELETE FROM notification_inbox88 WHERE category='停班提醒' AND target_url LIKE '/?notificationDay=%' AND substr(target_url,19,10)<?").bind(day).run();
+ // 18.5v: yesterday's closure notices are cleared by the hourly cleanup (cleanupStaleClosure901), not on every 3-minute tick.
  const checks=new Map();
  for(const rule of rules.filter(x=>x.enabled&&x.type==='closure')){
   const city=rule.city||'高雄市',district=rule.district||'左營區',key='closure:'+city+':'+district,now=new Date(clock).toISOString();let checkResult=checks.get(key);
@@ -1196,8 +1196,10 @@ export async function notificationRuntimeWithServices125(request,env,ctx){
     if(['work','report','report-check'].includes(current.type)){
      const prefix='auto:'+current.id+':',day=notificationClock85(input.now).day;
      // A BINARY key range matches the same literal prefix and uses the existing source_key index.
+     // 18.5v: recipients and their devices are frozen for the day and a 'sent' receipt is final, so once complete stays complete.
+     if((await runtime.DB.prepare("SELECT completed_at FROM notification_rule_run921 WHERE rule_id=? AND day=?").bind(current.id,day).first())?.completed_at)return{alreadyCompleted:true};
      const complete=await runtime.DB.prepare("SELECT r.rule_id FROM notification_rule_run921 r WHERE r.rule_id=? AND r.day=? AND NOT EXISTS(SELECT 1 FROM json_each(r.eligible_ids) person WHERE NOT EXISTS(SELECT 1 FROM notification_device_scopes121 scope WHERE scope.employee_id=CAST(person.value AS INTEGER) AND scope.source_key>=? AND scope.source_key<? AND instr(scope.source_key,?)>0 AND NOT EXISTS(SELECT 1 FROM json_each(scope.device_ids) device LEFT JOIN notification_receipts921 receipt ON receipt.dedupe_key=scope.source_key||':'||device.value WHERE COALESCE(receipt.status,'')<>'sent'))) LIMIT 1").bind(current.id,day,prefix,prefix.slice(0,-1)+';',day).first();
-     if(complete)return{alreadyCompleted:true};
+     if(complete){await runtime.DB.prepare("UPDATE notification_rule_run921 SET completed_at=? WHERE rule_id=? AND day=? AND completed_at=''").bind(new Date().toISOString(),current.id,day).run();return{alreadyCompleted:true}}
     }
     return runNotifications85({...runtime,NOTIFICATION_ENQUEUE125:true,noticeIndex125:0},input.now,{runId:run.id,now:input.now,ruleId125:input.ruleId,enqueue125:groups=>add(groups.map(plans=>({kind:'dispatch',payload:{employeeId:plans[0].employeeId,plans}})))});
    }
