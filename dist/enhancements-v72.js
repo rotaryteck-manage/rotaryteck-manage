@@ -1,6 +1,8 @@
 'use strict';
 const leaveCan72=()=>['create','edit','delete'].some(k=>canDo('schedule.leave.'+k));
-function leaveOnDay72(e,day){return e.start_at<scheduleShift56(day,1)+'T00:00'&&e.end_at>day+'T00:00';}
+function leaveOnDay72(e,day){return e.start_at<scheduleShift56(day,1)+'T00:00'&&e.end_at>day+'T00:00'&&!leaveOffDay72(day);}
+// 18.4v：週末與國定假日不顯示請假；補班日照政府行事曆算上班日。行事曆未載入時退回週六日判斷。
+function leaveOffDay72(day){const info=typeof holidayData60==='function'?holidayData60(day):null;return info?Boolean(info.off):[0,6].includes(new Date(day+'T00:00:00Z').getUTCDay())}
 function leaveDialog72(entry=null,day=scheduleAnchor56){
  if(!canDo('schedule.leave.'+(entry?'edit':'create')))return;
  const id=entry?.id||crypto.randomUUID(),selected=new Set((entry?.people||[]).map(p=>String(p.id))),people=scheduleData56.people||[];
@@ -30,6 +32,8 @@ scheduleDraw56=function(){
   const b=document.createElement('button');b.type='button';b.className='schedule-day-link67 leave-link72';b.textContent='請假紀錄';b.style.gridRow='2';b.onclick=()=>leaveRecords72(day);links.append(b);
  });
 };
+// 18.4v：政府行事曆第一次載入完成後重畫一次，讓國定假日的請假紀錄消失、補班日的請假紀錄出現。
+if(typeof scheduleLoadHolidays60==='function'){const loadHolidaysBefore72=scheduleLoadHolidays60;scheduleLoadHolidays60=async function(...args){const ready=new Set([...holidayCache60].filter(([,v])=>v?.available).map(([y])=>y));await loadHolidaysBefore72.apply(this,args);const added=[...holidayCache60].some(([y,v])=>v?.available&&!ready.has(y));if(added&&scheduleTab56==='daily'&&location.hash==='#schedule'&&(scheduleData56.leaves||[]).length)scheduleDraw56();};}
 function warehouseRows72(){
  const p=project(),table=$('#warehouse-dialog .editable-bom');if(!p||!table)return;
  if(!table.querySelector('[data-date-heading72]')){

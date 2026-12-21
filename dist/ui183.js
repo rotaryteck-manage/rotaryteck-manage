@@ -12,7 +12,7 @@ const ui183={
  lazyXlsx:true       // 11 Excel 元件用到才載入
 };
 for(const [key,on] of Object.entries(ui183))if(on)document.documentElement.classList.add('ui183-'+key);
-document.documentElement.dataset.appVersion='18.3v';
+document.documentElement.dataset.appVersion='18.4v';
 
 function mobile183(){return window.matchMedia('(max-width:700px)').matches;}
 
