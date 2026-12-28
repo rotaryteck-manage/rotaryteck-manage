@@ -2,7 +2,7 @@
 // Scoped labels: do not let old generic image-copy translations rename the
 // independent date-copy action, and never alter saved work or meeting notes.
 const copyDailyLabelKey126='工作紀錄：複製排程按鈕';
-const meetingExtraText126={copyImage:'複製圖片',edit:'編輯',delete:'刪除',participantsLabel:'參加人員',workArea:'工作區',meetingRoom:'會議室',otherPlace:'其他',prevPage:'上一頁',nextPage:'下一頁',reload:'重新載入',textTab:'文字記錄',close:'關閉'};
+const meetingExtraText126={copyMeeting:'複製週會紀錄',copyImage:'複製圖片',edit:'編輯',delete:'刪除',participantsLabel:'參加人員',workArea:'工作區',meetingRoom:'會議室',otherPlace:'其他',prevPage:'上一頁',nextPage:'下一頁',reload:'重新載入',textTab:'文字記錄',close:'關閉'};
 const meetingLabelDefaults126={...meetingDefaultText117,...meetingExtraText126};
 let meetingServerText126=null;
 function meetingText126(text={}){const labels=state.appearance?.text?.schedule||{};return Object.fromEntries(Object.entries(meetingLabelDefaults126).map(([key,label])=>[key,labels['週會：'+label]||text[key]||label]))}
