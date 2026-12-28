@@ -61,6 +61,8 @@ export async function meetingApi117(request,env,employee,services={}){
    const id=url.searchParams.get('id');
    if(url.searchParams.get('download')==='1'&&(!id||!employee.permissions?.includes('schedule.download')))throw meetingError117('沒有週會下載權限',403);
    if(id){const item=meetingRead117(await env.DB.prepare("SELECT * FROM meetings117 WHERE id=? AND deleted_at=''").bind(id).first());if(!item)throw meetingError117('此週會紀錄已刪除或不存在',404);return meetingJSON117({item,text:settings.text,canEdit:manager})}
+   const day=url.searchParams.get('day');
+   if(day!==null){if(!manager)throw meetingError117('只有主管可新增、編輯或刪除週會紀錄',403);if(!meetingDate117(day))throw meetingError117('日期不正確');const {results}=await env.DB.prepare("SELECT id,day,time,place FROM meetings117 WHERE day=? AND deleted_at='' ORDER BY time,id").bind(day).all();return meetingJSON117({items:results})}
    const page=Math.max(1,Math.min(10000,Number(url.searchParams.get('page'))||1)),rows=await env.DB.prepare("SELECT id,day,time,place,editor_name,updated_at FROM meetings117 WHERE deleted_at='' ORDER BY day DESC,time DESC,created_at DESC,id DESC LIMIT 51 OFFSET ?").bind((page-1)*50).all(),people=await env.DB.prepare("SELECT e.id,e.name FROM employees e LEFT JOIN app_employee_settings x ON x.employee_id=e.id WHERE e.status='active' ORDER BY COALESCE(x.position,e.id),e.id").all();
    return meetingJSON117({items:rows.results.slice(0,50),hasMore:rows.results.length>50,page,people:people.results,text:settings.text,canEdit:manager,notificationEnabled:settings.enabled&&!settings.deleted,notificationAudience:settings.recipientMode==='selected'?'指定人員：'+people.results.filter(person=>settings.recipientIds.map(String).includes(String(person.id))).map(person=>person.name).join('、'):'全公司啟用帳號'});
   }
