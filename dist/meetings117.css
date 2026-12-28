@@ -16,4 +16,4 @@
 .meeting-workspace117 [data-meeting-list117]>.meeting-list-row117:nth-child(odd){background:#f5f8f2}
 .meeting-workspace117 [data-meeting-list117]>.meeting-list-row117:nth-child(even){background:#fff}
 .meeting-workspace117 [data-meeting-list117]>.meeting-list-row117:hover{background:#f3f7ef}
-[data-meeting-copy-note186]{margin:0 0 14px;line-height:1.6}
+.meeting-dialog117 [data-meeting-copy-note186]{margin:0 0 14px;line-height:1.6}
