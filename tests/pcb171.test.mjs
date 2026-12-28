@@ -34,7 +34,7 @@ test('PCB capacity floors complete sets and aggregates the same shared stock',()
 });
 test('PCB stock idempotency, revision conflict and underflow preserve stock and events',async()=>{
  const f=fixture(),p=await f.project();await f.link(p);let l=(await f.read(p)).links[0];
- const input={action:'issue',projectId:p,linkId:l.id,stockRevision:l.stock_revision,quantity:3,reason:'組裝',requestId:'retry-one'};
+ const input={action:'issue',projectId:p,linkId:l.id,stockRevision:l.stock_revision,personId:2,quantity:3,reason:'組裝',requestId:'retry-one'};
  assert.equal((await f.call(input)).status,200);assert.equal((await f.call(input)).status,200);
  assert.equal((await f.read(p)).links[0].stock,17);assert.equal(f.db.prepare("SELECT COUNT(*) n FROM pcb_events171 WHERE type='PCB領料'").get().n,1);
  assert.equal((await f.call({...input,requestId:'stale'})).status,409);
@@ -45,18 +45,18 @@ test('PCB stock idempotency, revision conflict and underflow preserve stock and 
 });
 test('shared PCB changes synchronize both projects; whole-set issue adds quantities once',async()=>{
  const f=fixture(),p=await f.project('甲'),q=await f.project('乙');await f.link(p);let l=(await f.read(p)).links[0];await f.link(q,'B',{sharedItemId:l.item_id});await f.link(p,'C',{sharedItemId:l.item_id,perSet:6});
- const d=await f.read(p),links=d.links.filter(x=>x.project_id===p),input={action:'issue_set',projectId:p,projectRevision:d.projects.find(x=>x.id===p).revision,sets:2,reason:'兩套',stockRevisions:Object.fromEntries(links.map(x=>[x.item_id,x.stock_revision])),revisions:Object.fromEntries(links.map(x=>[x.id,x.revision]))};
+ const d=await f.read(p),links=d.links.filter(x=>x.project_id===p),input={action:'issue_set',projectId:p,projectRevision:d.projects.find(x=>x.id===p).revision,personId:2,sets:2,reason:'兩套',stockRevisions:Object.fromEntries(links.map(x=>[x.item_id,x.stock_revision])),revisions:Object.fromEntries(links.map(x=>[x.id,x.revision]))};
  assert.equal((await f.call(input)).status,200);assert.deepEqual((await f.read()).links.map(x=>x.stock),[0,0,0]);
  const ev=f.db.prepare("SELECT detail FROM pcb_events171 WHERE type='整套領料'").get();const detail=JSON.parse(ev.detail);assert.equal(detail.changes.length,1);assert.equal(detail.changes[0].delta,-20);
 });
 test('whole set conflicts when another user adds a PCB or updates stock',async()=>{
- const f=fixture(),p=await f.project();await f.link(p);const d=await f.read(p),l=d.links[0],input={action:'issue_set',projectId:p,projectRevision:d.projects[0].revision,sets:1,reason:'測試',revisions:{[l.id]:l.revision},stockRevisions:{[l.item_id]:l.stock_revision}};
+ const f=fixture(),p=await f.project();await f.link(p);const d=await f.read(p),l=d.links[0],input={action:'issue_set',projectId:p,projectRevision:d.projects[0].revision,personId:2,sets:1,reason:'測試',revisions:{[l.id]:l.revision},stockRevisions:{[l.item_id]:l.stock_revision}};
  await f.link(p,'B');assert.equal((await f.call(input)).status,409);assert.equal((await f.read(p)).links[0].stock,20);
 });
 test('transaction guard rolls back all updates after a concurrent stock change',async()=>{
  const f=fixture(),p=await f.project();await f.link(p);const l=(await f.read(p)).links[0],original=f.DB.batch;let injected=false;
  f.DB.batch=async stmts=>{if(!injected){injected=true;f.db.prepare('UPDATE pcb_items171 SET stock=19,revision=revision+1 WHERE id=?').run(l.item_id)}return original(stmts)};
- assert.equal((await f.call({action:'issue',projectId:p,linkId:l.id,stockRevision:l.stock_revision,quantity:4,reason:'衝突'})).status,409);
+ assert.equal((await f.call({action:'issue',projectId:p,linkId:l.id,stockRevision:l.stock_revision,personId:2,quantity:4,reason:'衝突'})).status,409);
  assert.equal((await f.read(p)).links[0].stock,19);assert.equal(f.db.prepare("SELECT COUNT(*) n FROM pcb_events171 WHERE type='PCB領料'").get().n,0);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM pcb_guards171').get().n,0);
 });
 test('fixture allows multiple PCB mappings, actual holder separate from actor, return audit',async()=>{
@@ -117,7 +117,7 @@ test('frontend navigation, original-table parser, complete-set calculation and H
  assert.throws(()=>vm.runInContext("pcbImportRows171([['案名','編號','存量','一套所需量'],['案','A',-1,4]])",context));
  assert.equal(vm.runInContext("pcbEsc171('<script>')",context),'&lt;script>');
  assert.match(source,/form.set\('requestId',uploadId\)/);assert.doesNotMatch(source,/downloadBlob\(/);
- const build=fs.readFileSync('build.mjs','utf8');assert.match(build,/pcb171.js\?v=177/);assert.match(build,/worker\/pcb171.mjs/);
+ const build=fs.readFileSync('build.mjs','utf8');assert.match(build,/pcb171.js\?v=187/);assert.match(build,/worker\/pcb171.mjs/);
 });
 
 test('PCB data joins the existing full backup and remains separate from legacy state snapshots',async()=>{
@@ -134,8 +134,8 @@ test('audit payload and database query are restricted to supervisors even with a
 });
 test('audit tabs are supervisor-only and compact rows keep escaped details and correct import units',()=>{
  const ctx=vm.createContext({managementPages:()=>[],render(){},currentUser:{role:'viewer'},canDo:()=>true,esc:s=>s.replaceAll('<','&lt;')});vm.runInContext(fs.readFileSync('dist/pcb171.js','utf8'),ctx);
- assert.deepEqual([...vm.runInContext('pcbTabs172().map(t=>t[0])',ctx)],['pcb','fixture']);
- vm.runInContext("currentUser.role='supervisor'",ctx);assert.deepEqual([...vm.runInContext('pcbTabs172().map(t=>t[0])',ctx)],['pcb','fixture','events']);
+ assert.deepEqual([...vm.runInContext('pcbTabs172().map(t=>t[0])',ctx)],['pcb','fixture','records']);
+ vm.runInContext("currentUser.role='supervisor'",ctx);assert.deepEqual([...vm.runInContext('pcbTabs172().map(t=>t[0])',ctx)],['pcb','fixture','records','events']);
  assert.equal(vm.runInContext("pcbEventDetail171({type:'原表匯入',detail:'{\"count\":7}'})",ctx),'PCB 7 項');
  assert.equal(vm.runInContext("pcbEventDetail171({type:'新增照片',detail:'{\"count\":1}'})",ctx),'照片 1 張');
  assert.equal(vm.runInContext("pcbEventDetail171({type:'移除照片',detail:'{\"file\":\"x.jpg\"}'})",ctx),'x.jpg');
@@ -185,7 +185,7 @@ test('source changes require management, stock permission, acknowledgement and a
 });
 test('source changes reject stale target stock and changed sharing topology before any write',async()=>{
  const f=await twoSources175(),input=editSource175(f.a,{sharedItemId:f.b.item_id,targetStockRevision:f.b.stock_revision,mergeMode:'combine'});
- await f.call({action:'receipt',projectId:f.q,linkId:f.b.id,stockRevision:f.b.stock_revision,quantity:1,reason:'另一人收料'});
+ await f.call({action:'receipt',projectId:f.q,linkId:f.b.id,stockRevision:f.b.stock_revision,personId:2,quantity:1,reason:'另一人收料'});
  assert.equal((await f.call(input)).status,409);assert.equal((await f.read()).links.find(x=>x.id===f.a.id).stock,20);
  await f.link(f.q,'C',{sharedItemId:f.a.item_id});assert.equal((await f.call({...input,targetStockRevision:2})).status,409);
 });

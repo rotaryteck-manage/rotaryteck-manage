@@ -20,9 +20,9 @@ export function migratePermissions75(values,role){
  if(role==='warehouse')for(const k of ['warehouse.receivedDate','warehouse.issuedDate','wire.restock'])out.add(k);
  return [...out];
 }
-const legacyViewer75=['qc.view','cases.view','warehouse.view','plating.view','wire.view','wire.cut','wire.editOwn','wire.photos','schedule.view','schedule.report'];
+const legacyViewer75=['pcb.view','qc.view','cases.view','warehouse.view','plating.view','wire.view','wire.cut','wire.editOwn','wire.photos','schedule.view','schedule.report'];
 export const builtinViewer=migratePermissions75(legacyViewer75,'viewer');
-export const builtinProfiles=[{id:'supervisor',name:'主管',permissions:Object.keys(capabilityNames)},{id:'warehouse',name:'倉管',permissions:migratePermissions75([...legacyViewer75,...Object.keys(qcCapabilities124),'wire.deleteProject','plating.deleteProject','warehouse.stock','warehouse.photos','plating.manage','plating.photos','wire.create','wire.edit','wire.delete','schedule.daily','schedule.material'],'warehouse')},{id:'viewer',name:'一般員工',permissions:builtinViewer}];
+export const builtinProfiles=[{id:'supervisor',name:'主管',permissions:Object.keys(capabilityNames)},{id:'warehouse',name:'倉管',permissions:migratePermissions75([...legacyViewer75,'pcb.manage','pcb.stock','pcb.fixture','pcb.photos',...Object.keys(qcCapabilities124),'wire.deleteProject','plating.deleteProject','warehouse.stock','warehouse.photos','plating.manage','plating.photos','wire.create','wire.edit','wire.delete','schedule.daily','schedule.material'],'warehouse')},{id:'viewer',name:'一般員工',permissions:builtinViewer}];
 // Cache completed initialization only. Pending work belongs to its originating Worker request.
 const ensurePermissionsReady76=new WeakSet();
 export async function ensurePermissions(env){
@@ -75,9 +75,10 @@ async function ensurePermissionsCore76(env){await env.DB.batch([
 
 }
 export async function employeePermissions(env,e){
- await ensurePermissions(env);const setting=await env.DB.prepare('SELECT profile_id FROM app_employee_settings WHERE employee_id=?').bind(e.id).first();
+ await ensurePermissions(env);
+ const [setting,built]=await Promise.all([env.DB.prepare('SELECT profile_id FROM app_employee_settings WHERE employee_id=?').bind(e.id).first(),env.DB.prepare('SELECT * FROM app_permission_profiles WHERE id=?').bind(e.role).first()]);
  const profile=setting?.profile_id?await env.DB.prepare('SELECT * FROM app_permission_profiles WHERE id=?').bind(setting.profile_id).first():null;
- const built=await env.DB.prepare('SELECT * FROM app_permission_profiles WHERE id=?').bind(e.role).first(),fallback=builtinProfiles.find(p=>p.id===e.role)||builtinProfiles[2];
+ const fallback=builtinProfiles.find(p=>p.id===e.role)||builtinProfiles[2];
  e.profileId=e.role==='viewer'?(setting?.profile_id||''):'';const selected=e.profileId?profile:built;
  e.roleLabel=selected?.name||fallback.name;e.permissions=selected?JSON.parse(selected.permissions):e.profileId?[]:fallback.permissions;return e;
 }
