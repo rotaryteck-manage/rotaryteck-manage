@@ -172,7 +172,7 @@ async function annualWrite189({pages,outline,images,font,used,title}){
 // glyphImage(char)：字型沒有的字（例如表情符號）改用小圖顯示。
 async function annualBuild189(data,{font,photos=new Map(),company='擎正科技',maker='',madeAt='',glyphImage=null}){
  const W=595.28,H=841.89,M=42,RIGHT=W-M,BOTTOM=52,green='0.137 0.306 0.235',ink='0.13 0.15 0.14',gray='0.42 0.46 0.44',pale='0.925 0.949 0.933',line='0.82 0.86 0.84';
- const used=new Map(),images=[],imageIndex=new Map(),widths=new Map();let pages=[],page,y,running='';
+ const used=new Map(),spots=new Map(),fulls=[],images=[],imageIndex=new Map(),widths=new Map();let pages=[],page,y,running='';
  // 字型沒有的字先轉成小圖。
  const missing=new Map(),clean=value=>String(value??'').replace(/\r\n?/g,'\n').replace(/\t/g,' ').replace(/[\u0000-\u0009\u000b-\u001f\u200b-\u200f\ufe0e\ufe0f\u2028\u2029]/g,'');
  const scan=text=>{for(const ch of clean(text))if(ch!=='\n'&&!font.cmap.has(ch.codePointAt(0)))missing.set(ch,null);};
@@ -209,22 +209,39 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
   }
   while(out.length>1&&!out.at(-1))out.pop();return out;
  };
+ // 原文有換行就是一段；段與段之間多留一點空，才看得出來不是自動折行。原文沒換行就維持一整段。
+ const split=(value,size,width)=>clean(value).split('\n').reduce((out,text)=>{if(!text.trim()){if(out.length)out.gap=7;return out;}wrap(text.trimEnd(),size,width).forEach((row,i)=>out.push({text:row,gap:!i&&out.length?out.gap||3.5:0}));out.gap=0;return out;},[]);
  const need=height=>{if(y-height<BOTTOM)newPage();};
  const paragraph=(value,x,size,width,options={})=>{const step=size*1.5;for(const row of wrap(value,size,width)){need(step);y-=step;draw(row,x,y+size*0.3,size,options);}};
  const here=(top=y)=>({page:pages.length-1,y:Math.min(H,top+10)});
+ // 備註放在該列下面、用整頁寬度：左邊日期、右邊內容，一天一段。超過兩行只放前兩行，全文在附錄，點「看全文」跳過去。
+ const noteBlock=(notes,size,total,next)=>{
+  const step=size*1.45,soft='0.30 0.36 0.33',left=M+14,column=Math.max(...notes.map(n=>measure(n.label,size)))+8,narrow=column<=112,x=left+(narrow?column:0),width=M+total-10-x;
+  notes.forEach((n,i)=>{
+   const lines=split(n.text,size,width),long=lines.length>2,shown=lines.slice(0,2),tall=(narrow?0:step)+shown.reduce((h,l)=>h+step+l.gap,0)+(i?4:0);
+   if(y-tall<BOTTOM)next();if(i)y-=4;
+   if(!narrow){y-=step;draw(n.label,left,y+size*0.3,size,{color:green,bold:true});}
+   const button='看全文',w=measure(button,size)+12;let top=y;
+   shown.forEach((l,k)=>{y-=step+l.gap;if(!k&&narrow)draw(n.label,left,y+size*0.3,size,{color:green,bold:true});
+    if(!long||!k)return void draw(l.text,x,y+size*0.3,size,{color:soft});
+    let text=l.text;while(text&&measure(text+'…',size)>width-w-6)text=[...text].slice(0,-1).join('');
+    const end=draw(text.replace(/[，。、；：]$/u,'')+'…',x,y+size*0.3,size,{color:soft})+6;rect(end,y-1,w,step,pale);draw(button,end+6,y+size*0.3,size,{color:green,bold:true});
+    const full={...n,section:running},from={};spots.set(from,here(top));full.from=from;fulls.push(full);page.links.push({rect:[end-4,y-5,end+w+4,y+step+3],ref:full});});
+  });
+  y-=5;rule(M,M+total,y);
+ };
  const table=(head,rows,cols,size=8.5,align=[],refs=[])=>{
   const step=size*1.45,total=cols.reduce((a,b)=>a+b,0);
-  const put=(cells,bold,ref)=>{const lines=cells.map((c,i)=>wrap(c,size,cols[i]-8)),all=Math.max(...lines.map(l=>l.length));let k=0;if(!bold&&all<=6&&y-BOTTOM<all*step+6){newPage();put(head,true);}
+  const put=(cells,bold,ref)=>{const lines=cells.map((c,i)=>wrap(c,size,cols[i]-8)),all=Math.max(...lines.map(l=>l.length));let k=0;if(!bold&&all<=6&&y-BOTTOM<all*step+6+(cells.notes?.length?step*2+6:0)){newPage();put(head,true);}
    while(k<all){const room=Math.max(1,Math.floor((y-BOTTOM-8)/step)),take=Math.min(all-k,room);if(y-BOTTOM<step+8){newPage();put(head,true);continue;}
-    const h=take*step+6;if(bold)rect(M,y-h,total,h,pale);let x=M;lines.forEach((l,i)=>{l.slice(k,k+take).forEach((t,r)=>draw(t,align[i]==='c'?x+(cols[i]-measure(t,size))/2:x+4,y-3-(r+1)*step+size*0.38,size,{bold:bold||ref&&!i,color:bold||ref&&!i?green:ink}));x+=cols[i];});if(ref)page.links.push({rect:[M,y-h,M+cols[0],y],ref});y-=h;k+=take;if(k<all||!cells.note)rule(M,M+total,y);
+    const h=take*step+6;if(bold)rect(M,y-h,total,h,pale);let x=M;lines.forEach((l,i)=>{l.slice(k,k+take).forEach((t,r)=>draw(t,align[i]==='c'?x+(cols[i]-measure(t,size))/2:x+4,y-3-(r+1)*step+size*0.38,size,{bold:bold||ref&&!i,color:bold||ref&&!i?green:ink}));x+=cols[i];});if(ref)page.links.push({rect:[M,y-h,M+cols[0],y],ref});y-=h;k+=take;if(k<all||!cells.notes?.length)rule(M,M+total,y);
     if(k<all){newPage();put(head,true);}}
-   // 長備註用整頁寬度放在該列下面，不擠在窄欄裡
-   if(cells.note){for(const t of wrap(cells.note,size,total-24)){if(y-step<BOTTOM){newPage();put(head,true);}y-=step;draw(t,M+14,y+size*0.3,size,{color:'0.30 0.36 0.33'});}y-=4;rule(M,M+total,y);}};
+   if(cells.notes?.length)noteBlock(cells.notes,size,total,()=>{newPage();put(head,true);});};
   need(step*3+12);put(head,true);rows.forEach((r,i)=>put(r,false,refs[i]));
  };
  const weekday=day=>'日一二三四五六'[new Date(day+'T00:00:00Z').getUTCDay()];
  const records=data.records,months=Array.from({length:12},(_,i)=>data.year+'-'+String(i+1).padStart(2,'0'));
- const source=section=>({summary:'report',meetingFull:'meeting'})[section]||section,meetingSpots=new Map(),toc=new Map(),extras=[],outline=[],failed=[];let placed=0;
+ const source=section=>({summary:'report',meetingFull:'meeting'})[section]||section,toc=new Map(),extras=[],outline=[],failed=[];let placed=0;
  const number=month=>Number(month.slice(5)),short=annualShort189,unique=list=>[...new Set(list.filter(Boolean))],sum=(list,pick)=>list.reduce((n,x)=>n+(Number(pick(x))||0),0);
  const group=(list,pick)=>{const map=new Map();for(const x of list){const key=pick(x);if(!map.has(key))map.set(key,[]);map.get(key).push(x);}return map;};
  const hours=minutes=>minutes?Math.round(minutes/6)/10+' 小時':'未記錄';
@@ -242,7 +259,8 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
   }
  };
  const pack=(items,width)=>items.reduce((rows,item)=>{const next=rows.length?rows.at(-1)+'　'+item:item;if(rows.length&&measure(next,8.5)<=width)rows[rows.length-1]=next;else rows.push(item);return rows;},[]).join('\n');
- const noted=(row,text)=>Object.assign(row,{note:text||''});
+ // 內容一樣的備註只寫一次，日期併在一起。
+ const noted=(row,notes)=>Object.assign(row,{notes:notes.filter(n=>String(n.text||'').trim())}),daily=(list,about)=>[...group(list.filter(r=>r.note),r=>r.note)].map(([text,same])=>({label:days(same),text,about}));
  const gallery=(list,label)=>{const all=list.flatMap(r=>r.photos.map(p=>({key:p.key,label:label(r,p)})));if(!all.length)return;need(110);y-=14;draw('照片 '+all.length+' 張',M,y,8.5,{color:gray});y-=1;photoRow(all,M,RIGHT-M);};
  const chapter=(title,sub)=>{running=title;newPage();rect(M,y-30,RIGHT-M,38,green);draw(title,M+12,y-16,17,{bold:true,color:'1 1 1'});if(sub)draw(sub,RIGHT-12-measure(sub,9),y-14,9,{color:'1 1 1'});const spot=here(y+8);y-=34;return spot;};
  const note=text=>{y-=4;paragraph(text,M,8.5,RIGHT-M,{color:gray});};
@@ -251,7 +269,7 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
  // 每個月的表格；回傳前已經畫好月份標題。
  const paint={
   leave(list,month){
-   const rows=list.flatMap(r=>(r.names.length?r.names:['']).map(name=>noted([name,short(r.day)+' '+r.start.slice(11)+'～'+(r.end===r.day?'':short(r.end)+' ')+r.finish.slice(11),r.reason,r.at.startsWith(month)?hours(r.minutes):'已算在 '+Number(r.at.slice(5,7))+' 月',r.by],r.at.startsWith(month)&&r.reasonNote?'說明：'+r.reasonNote:'')));
+   const rows=list.flatMap(r=>(r.names.length?r.names:['']).map(name=>noted([name,short(r.day)+' '+r.start.slice(11)+'～'+(r.end===r.day?'':short(r.end)+' ')+r.finish.slice(11),r.reason,r.at.startsWith(month)?hours(r.minutes):'已算在 '+Number(r.at.slice(5,7))+' 月',r.by],[{label:'說明',text:r.at.startsWith(month)?r.reasonNote:'',about:short(r.day)+'　'+name+'　'+r.reason}])));
    table(['人員','日期時間','假別','時數','登記'],rows,fill([80,150,0,84,70]));
   },
   warehouse(list){
@@ -259,7 +277,7 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
    for(const[project,items]of groups)[...group(items,x=>x.name)].forEach(([name,same],n)=>{
     const of=test=>same.filter(x=>test(x.r.kind)),received=of(k=>k==='收料'),issued=of(k=>k==='領料'),other=group(of(k=>k!=='收料'&&k!=='領料'),x=>x.r.kind);
     const who=(label,list)=>list.length?label+' '+unique(list.map(x=>short(x.r.day)+' '+x.r.people)).join('、'):'';
-    rows.push(noted([n?'':project,name,received.length?String(sum(received,x=>x.qty)):'',issued.length?String(sum(issued,x=>x.qty)):'',[...other].map(([kind,l])=>kind+' '+sum(l,x=>x.qty)).join('\n'),[who('收',received),who('領',issued),...[...other].map(([kind,l])=>who(kind,l))].filter(Boolean).join('\n')],unique(same.map(x=>x.r.note&&short(x.r.day)+' 備註：'+x.r.note)).join('\n')));
+    rows.push(noted([n?'':project,name,received.length?String(sum(received,x=>x.qty)):'',issued.length?String(sum(issued,x=>x.qty)):'',[...other].map(([kind,l])=>kind+' '+sum(l,x=>x.qty)).join('\n'),[who('收',received),who('領',issued),...[...other].map(([kind,l])=>who(kind,l))].filter(Boolean).join('\n')],daily(unique(same.map(x=>x.r)),project+'　'+name)));
    });
    if(rows.length)table(['案名','零件','收','領','其他','日期與人員'],rows,fill([100,118,38,38,56,0]),8.5,['','','c','c','','']);
    gallery(list,(r,p)=>short(r.day)+' '+(p.label||r.kind).replace('照片','')+' '+r.project);
@@ -276,32 +294,32 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
   },
   schedule(list){
    const work=list.filter(r=>r.kind!=='每週備註'),weekly=list.filter(r=>r.kind==='每週備註');
-   const rows=[...group(work,r=>JSON.stringify([r.title,r.body,r.people]))].map(([,same])=>{const first=same[0];return noted([first.title,first.body,first.people,[...group(same,r=>r.kind)].map(([kind,l])=>kind.slice(0,2)+' '+days(l)).join('\n'),unique(same.map(r=>r.by)).join('、')],unique(same.filter(r=>r.note).map(r=>short(r.day)+' 備註：'+r.note)).join('\n'));});
+   const rows=[...group(work,r=>JSON.stringify([r.title,r.body,r.people]))].map(([,same])=>{const first=same[0];return noted([first.title,first.body,first.people,[...group(same,r=>r.kind)].map(([kind,l])=>kind.slice(0,2)+' '+days(l)).join('\n'),unique(same.map(r=>r.by)).join('、')],daily(same,[first.title,first.people].filter(Boolean).join('　')));});
    if(rows.length)table(['工作項目','工作內容','人員','日期','登記'],rows,fill([130,96,82,0,56]));
-   if(weekly.length){y-=8;table(['每週備註','內容'],weekly.map(r=>[short(r.day)+' 這週',r.body]),fill([80,0]));}
+   if(weekly.length){y-=8;table(['每週備註','登記'],weekly.map(r=>noted([short(r.day)+' 這週',r.by],[{label:'內容',text:r.body,about:short(r.day)+' 這週　每週備註'}])),fill([0,70]));}
   },
   meeting(list){table(['日期','項目','出席'],list.map(r=>[short(r.day)+'（'+weekday(r.day)+'）'+r.time,pack(r.notes.map((n,i)=>(i+1)+'. '+(n.content?annualHeadline189(n.content):'建議：'+annualHeadline189(n.suggestion))),RIGHT-M-114-16),r.people?r.people.split('、').length+' 人':'']),fill([78,0,36]),8.5,['','','c'],list);},
   meetingFull(list){
    for(const r of list){
     const title=short(r.day)+'（'+weekday(r.day)+'）'+r.time+(r.title?'　'+r.title:''),left=M+24,width=RIGHT-left,size=9;
-    need(80);y-=18;meetingSpots.set(r,here(y+6));draw(title,M+2,y,10.5,{bold:true,color:green});y-=5;rule(M,RIGHT,y,green);
+    need(80);y-=18;spots.set(r,here(y+6));draw(title,M+2,y,10.5,{bold:true,color:green});y-=5;rule(M,RIGHT,y,green);
     // 每一行各自判斷換頁，所以再長也會接到下一頁，並在頁首標明是哪一場。
-    const lines=(text,x,options)=>{for(const t of wrap(text,size,RIGHT-x)){const before=pages.length;need(size*1.5);if(pages.length>before){y-=16;draw(title+'（接上頁）',M+2,y+6,8.5,{color:gray});}y-=size*1.5;draw(t,x,y+size*0.3,size,options);}};
+    const lines=(text,x,options)=>{for(const{text:t,gap}of split(text,size,RIGHT-x)){const before=pages.length;need(size*1.5+gap);y-=gap;if(pages.length>before){y-=16;draw(title+'（接上頁）',M+2,y+6,8.5,{color:gray});}y-=size*1.5;draw(t,x,y+size*0.3,size,options);}};
     lines('出席：'+(r.people||'未記錄')+(r.by?'　記錄：'+r.by:''),M+2,{color:gray});
-    r.notes.forEach((n,i)=>{need(30);y-=4;const top=y-size*1.5+size*0.3;draw((i+1)+'.',M+4,top,size,{bold:true,color:green});lines(n.content||'（沒有內容）',left);if(n.suggestion)lines('建議：'+n.suggestion,left,{color:green});});
+    r.notes.forEach((n,i)=>{need(30);y-=4;const top=y-size*1.5+size*0.3;draw((i+1)+'.',M+4,top,size,{bold:true,color:green});lines(n.content||'（沒有內容）',left);if(n.suggestion){y-=3.5;lines('建議：'+n.suggestion,left,{color:green});}});
     y-=6;
    }
   },
-  plating(list){table(['案名','次數','廠商','寄出','回貨','品檢','數量與焊接'],list.map(r=>noted([r.project,'第 '+r.shipment.number+' 次',r.shipment.vendor,short(r.shipment.sent),r.shipment.returned?short(r.shipment.returned):'未回貨',r.shipment.returned?{passed:'通過',abnormal:'異常',pending:'未檢'}[r.shipment.inspection]:'',[r.shipment.groups,r.people?'焊接：'+r.people:''].filter(Boolean).join('\n')],r.note?'備註：'+r.note:'')),fill([110,42,66,38,42,36,0]));gallery(list,r=>short(r.day)+' '+r.project);},
-  pcb(list){const rows=list.filter(r=>r.kind!=='新增照片');if(rows.length)table(['日期','案件','動作','內容','人員'],rows.map(r=>[short(r.day),r.title,r.kind,r.body,r.people]),fill([36,110,62,0,62]));gallery(list,r=>short(r.day)+' '+[r.title,r.body].filter(Boolean).join(' '));},
-  qc(list){table(['日期','案件','報告檔名','人員'],list.map(r=>noted([short(r.day),r.title,r.body,r.people],r.note?'備註：'+r.note:'')),fill([36,140,0,62]));},
+  plating(list){table(['案名','次數','廠商','寄出','回貨','品檢','數量與焊接'],list.map(r=>noted([r.project,'第 '+r.shipment.number+' 次',r.shipment.vendor,short(r.shipment.sent),r.shipment.returned?short(r.shipment.returned):'未回貨',r.shipment.returned?{passed:'通過',abnormal:'異常',pending:'未檢'}[r.shipment.inspection]:'',[r.shipment.groups,r.people?'焊接：'+r.people:''].filter(Boolean).join('\n')],[{label:'備註',text:r.note,about:short(r.day)+'　'+r.project+'　第 '+r.shipment.number+' 次'}])),fill([110,42,66,38,42,36,0]));gallery(list,r=>short(r.day)+' '+r.project);},
+  pcb(list){const rows=list.filter(r=>r.kind!=='新增照片');if(rows.length)table(['日期','案件','動作','內容','人員'],rows.map(r=>{const long=split(r.body,8.5,RIGHT-M-278).length>4;return noted([short(r.day),r.title,r.kind,long?'':r.body,r.people],[{label:'內容',text:long?r.body:'',about:short(r.day)+'　'+r.title+'　'+r.kind}]);}),fill([36,110,62,0,62]));gallery(list,r=>short(r.day)+' '+[r.title,r.body].filter(Boolean).join(' '));},
+  qc(list){table(['日期','案件','報告檔名','人員'],list.map(r=>noted([short(r.day),r.title,r.body,r.people],[{label:'備註',text:r.note,about:short(r.day)+'　'+r.title}])),fill([36,140,0,62]));},
   cases(list){table(['結案日','案件','內容'],list.map(r=>[short(r.day),r.title,r.body]),fill([48,200,0]));},
   report(list){
    for(const[day,same]of group(list,r=>r.at)){
     const left=M+50,size=8.5,step=size*1.45;need(40);y-=5;draw(short(day),M+2,y-10,10,{bold:true,color:green});draw('週'+weekday(day),M+2,y-21,7.5,{color:gray});const top=y,start=pages.length;
     for(const r of same){
-     const head=r.people+(r.title||r.content?'｜'+[r.title,r.content].filter(Boolean).join('、'):'')+'：',lines=wrap(head+r.body,size,RIGHT-left);let bold=[...clean(r.people)].length;
-     for(const text of lines){const before=pages.length;need(step);if(pages.length>before){y-=5;draw(short(day),M+2,y-10,10,{bold:true,color:green});draw('接上頁',M+2,y-21,7.5,{color:gray});}y-=step;const chars=[...text],strong=chars.slice(0,bold).join('');bold=Math.max(0,bold-chars.length);const x=strong?draw(strong,left,y+size*0.3,size,{bold:true}):left;draw(chars.slice([...strong].length).join(''),x,y+size*0.3,size);}
+     const head=r.people+(r.title||r.content?'｜'+[r.title,r.content].filter(Boolean).join('、'):'')+'：',lines=split(head+r.body,size,RIGHT-left);let bold=[...clean(r.people)].length;
+     for(const{text,gap}of lines){const before=pages.length;need(step+gap);y-=gap;if(pages.length>before){y-=5;draw(short(day),M+2,y-10,10,{bold:true,color:green});draw('接上頁',M+2,y-21,7.5,{color:gray});}y-=step;const chars=[...text],strong=chars.slice(0,bold).join('');bold=Math.max(0,bold-chars.length);const x=strong?draw(strong,left,y+size*0.3,size,{bold:true}):left;draw(chars.slice([...strong].length).join(''),x,y+size*0.3,size);}
     }
     const all=same.flatMap(r=>r.photos.map(p=>({key:p.key,label:r.people})));if(all.length)photoRow(all,left,RIGHT-left,6,64);
     if(pages.length===start)y=Math.min(y,top-24);y-=4;rule(M,RIGHT,y);
@@ -329,6 +347,15 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
   }
   const logHead=['日期時間','人員','動作','位置與內容'],logCols=fill([72,58,96,0]),logRow=l=>[l.day+(l.time?' '+l.time:''),l.actor,l.action,[l.location,l.detail].filter(Boolean).join('｜')];
   const appendix=(title,sub,paintIt)=>{const entry={title:'附錄：'+title,sub,children:[],...chapter('附錄：'+title,sub)};y-=6;paintIt();extras.push(entry);outline.push(entry);};
+  if(fulls.length)appendix('備註全文',fulls.length+' 則',()=>{
+   note('前面只放得下兩行的備註，完整內容都在這裡。有換行的地方照原文分段。');const size=9,step=size*1.5;let section='';
+   for(const n of fulls){
+    need(step*4+40);if(n.section!==section){section=n.section;y-=14;rect(M,y-19,RIGHT-M,19,pale);draw(section,M+8,y-14,11,{bold:true,color:green});y-=19;}
+    y-=20;spots.set(n,here(y+8));const title=(/\d/.test(n.label)?n.label+'　':'')+n.about,back='回原處',w=measure(back,8.5)+14;
+    draw(oneLine(title,9.5,RIGHT-M-w-12),M+2,y,9.5,{bold:true,color:green});rect(RIGHT-w,y-4,w,15,pale);draw(back,RIGHT-w+7,y,8.5,{bold:true,color:green});page.links.push({rect:[RIGHT-w-4,y-7,RIGHT,y+13],ref:n.from});y-=6;rule(M,RIGHT,y);y-=2;
+    for(const{text,gap}of split(n.text,size,RIGHT-M-14)){const before=pages.length;need(step+gap);if(pages.length>before){y-=12;draw(oneLine(title,8.5,RIGHT-M-60)+'（接上頁）',M+2,y+4,8.5,{color:gray});}y-=step+gap;draw(text,M+14,y+size*0.3,size);}
+   }
+  });
   const cuts=records.filter(r=>r.cuts);if(cuts.length)appendix('裁線明細',cuts.length+' 次',()=>table(['日期時間','案名','線材','長度 × 條數','人員'],cuts.map(r=>[short(r.day)+' '+r.time,r.project||'未填案名',r.cuts.map(c=>c.type+' '+c.color).join('\n'),r.cuts.map(c=>c.length+' cm × '+c.quantity).join('\n'),r.people]),fill([64,140,0,96,62]),8));
   if(data.cases.length)appendix('案件一覽',data.cases.length+' 案',()=>{note('這裡是製作這份紀錄當天的案件狀態。');y-=4;table(['案件','批次','套數','廠商','預計完成日','實際結案日','狀態'],data.cases,fill([150,52,38,80,68,68,0]));});
   if(data.texts.length)appendix('排程文字紀錄',data.texts.length+' 筆',()=>table(logHead,data.texts.map(logRow),logCols,8));
@@ -339,7 +366,7 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
   const jump=(x,at,w,h,spot)=>page.links.push({rect:[x,at,x+w,at+h],page:spot.page+offset,y:spot.y});
   running='目錄';newPage();y-=8;draw(data.year+' 年度紀錄',M,y-14,25,{bold:true,color:green});draw(company,RIGHT-measure(company,11),y-12,11,{color:gray});y-=32;
   const totalPhotos=sum(records,r=>r.photos.length);draw([data.from.replaceAll('-','/')+' ～ '+data.to.replaceAll('-','/'),records.length+' 筆紀錄、'+totalPhotos+' 張照片',madeAt?'製作 '+madeAt:'',maker].filter(Boolean).join('　'),M,y,8.5,{color:gray});y-=8;rule(M,RIGHT,y,green);
-  const spots=[{title:'目錄',page:pages.length-1,y:H}];
+  const marks=[{title:'目錄',page:pages.length-1,y:H}];
   y-=24;draw('目錄',M,y,14,{bold:true,color:green});draw('點格子裡的數字，直接跳到那一類的那個月。',M+40,y,9,{color:gray});y-=10;
   const active=months.filter(m=>records.some(r=>r.at.startsWith(m)||r.end.slice(0,7)>=m&&r.at.slice(0,7)<=m)),name=148,all=46,each=(RIGHT-M-name-all)/Math.max(1,active.length),wide=name+all+each*active.length,rowH=23;
   rect(M,y-rowH,wide,rowH,green);const center=(t,x,w,size,options)=>draw(t,x+(w-measure(t,size))/2,y+7.5,size,options);
@@ -351,21 +378,21 @@ async function annualBuild189(data,{font,photos=new Map(),company='擎正科技'
   if(extras.length){y-=24;draw('附錄（要查細節再看）',M,y,10.5,{bold:true});y-=6;for(const e of extras){need(18);y-=17;draw(e.title.slice(3)+'　'+e.sub,M+8,y+5,9.5,{color:green});const no='第 '+(e.page+offset+1)+' 頁';draw(no,M+wide-measure(no,9),y+5,9,{color:gray});jump(M,y,wide,17,e);rule(M,M+wide,y);}}
   y-=6;paragraph('說明：括號是筆數。已永久刪除的資料與照片不會出現。'+(data.pcbHidden?'PCB 管理目前是施工中，你的帳號不能看，所以沒有列入。':'')+(failed.length?'有 '+new Set(failed).size+' 張照片讀取失敗，已在該筆標示。':''),M,8,RIGHT-M,{color:gray});
   const tally=(list,pick)=>[...group(list.filter(r=>pick(r)),pick)].sort((a,b)=>b[1].length-a[1].length),show=(list,max,unit='')=>list.slice(0,max).map(([t,l])=>t+(l.length>1||unit?'（'+l.length+unit+'）':'')).join('、')+(list.length>max?'，另有 '+(list.length-max)+' 項':'');
-  newPage();y-=8;draw('每月重點',M,y,14,{bold:true,color:green});spots.push({title:'每月重點',...here(y+8)});y-=6;rule(M,RIGHT,y,green);
+  newPage();y-=8;draw('每月重點',M,y,14,{bold:true,color:green});marks.push({title:'每月重點',...here(y+8)});y-=6;rule(M,RIGHT,y,green);
   for(const month of months){const list=records.filter(r=>r.at.startsWith(month));if(!list.length)continue;
    const off=list.filter(r=>r.section==='leave'),lines=[['主要工作',show(tally(list.filter(r=>r.section==='report'),r=>r.title),8,' 則')],['案子',show(tally(list,r=>r.project),15)],['請假',[...group(off.flatMap(r=>r.names.map(n=>({n,m:r.minutes}))),x=>x.n)].map(([n,l])=>n+' '+hours(sum(l,x=>x.m))).join('、')],['結案',show(tally(list.filter(r=>r.section==='cases'),r=>r.title),15)]].filter(x=>x[1]);
    need(50);y-=6;draw(number(month)+' 月',M,y-11,11,{bold:true});if(!lines.length)lines.push(['紀錄','共 '+list.length+' 筆']);
    for(const[label,text]of lines)wrap(text,9,RIGHT-M-100).forEach((t,i)=>{need(14);y-=13.5;if(!i)draw(label,M+44,y+2.5,9,{color:gray});draw(t,M+96,y+2.5,9);});
    y-=5;rule(M,RIGHT,y);}
   if(!records.length){y-=20;draw('這一年沒有紀錄。',M,y,10,{color:gray});}
-  return spots;
+  return marks;
  };
- body();const bodyPages=pages;pages=[];front(0);const offset=pages.length;pages=[];const spots=front(offset);
+ body();const bodyPages=pages;pages=[];front(0);const offset=pages.length;pages=[];const marks=front(offset);
  const shift=item=>({...item,page:item.page+offset,children:item.children?.map(shift)});
- pages=[...pages,...bodyPages.map(p=>({...p,links:p.links.map(l=>({...l,...(l.ref?meetingSpots.get(l.ref):null)})).map(l=>({...l,page:l.page+offset}))}))];
+ pages=[...pages,...bodyPages.map(p=>({...p,links:p.links.map(l=>({...l,...(l.ref?spots.get(l.ref):null)})).map(l=>({...l,page:l.page+offset}))}))];
  pages.forEach((p,i)=>{page=p;rule(M,RIGHT,38);draw(company+' '+data.year+' 年度紀錄　'+p.running,M,26,7.5,{color:gray});const no=(i+1)+' / '+pages.length;draw(no,RIGHT-measure(no,7.5),26,7.5,{color:gray});
   if(i){const back='回目錄',w=measure(back,9)+16,x=RIGHT-w;rect(x,H-36,w,17,pale);draw(back,x+8,H-31,9,{bold:true,color:green});p.links.push({rect:[x-6,H-40,RIGHT+6,H-12],page:0,y:H});}});
- const blob=await annualWrite189({pages,outline:[...spots,...outline.map(shift)],images,font,used,title:company+' '+data.year+' 年度紀錄'});
+ const blob=await annualWrite189({pages,outline:[...marks,...outline.map(shift)],images,font,used,title:company+' '+data.year+' 年度紀錄'});
  return{blob,pages:pages.length,photos:placed,failed:[...new Set(failed)],missing:[...missing.keys()]};
 }
 
