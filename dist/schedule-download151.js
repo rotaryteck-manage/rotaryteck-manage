@@ -503,4 +503,4 @@ meetingRender117=function(...args){
  }
  return result;
 };
-document.documentElement.dataset.appVersion='18.7v';
+document.documentElement.dataset.appVersion='18.8v';
